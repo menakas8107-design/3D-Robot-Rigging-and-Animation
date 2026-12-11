@@ -1,0 +1,213 @@
+```python
+import bpy
+import math
+
+# Clear all objects
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.delete(use_global=False)
+
+# Function to create material
+def create_material(name, color):
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = color
+    return mat
+
+blue = create_material("Blue_Robot", (0.05, 0.2, 0.8, 1))
+white = create_material("White", (0.9, 0.9, 0.9, 1))
+black = create_material("Black", (0.02, 0.02, 0.02, 1))
+
+# Function to create cube
+def create_cube(name, location, scale, material):
+    bpy.ops.mesh.primitive_cube_add(location=location)
+    obj = bpy.context.object
+    obj.name = name
+    obj.dimensions = scale
+    bpy.ops.object.transform_apply(
+        location=False, rotation=False, scale=True
+    )
+    bevel = obj.modifiers.new("Smooth_Edges", 'BEVEL')
+    bevel.width = 0.08
+    bevel.segments = 3
+    obj.data.materials.append(material)
+    return obj
+
+# Robot body
+body = create_cube(
+    "Robot_Body", (0, 0, 1.8), (1, 0.7, 1.2), blue
+)
+
+# Robot head
+head = create_cube(
+    "Robot_Head", (0, 0, 2.7), (0.8, 0.7, 0.7), white
+)
+
+# Eyes
+eye1 = create_cube(
+    "Left_Eye", (-0.2, -0.36, 2.8), (0.12, 0.08, 0.12), black
+)
+
+eye2 = create_cube(
+    "Right_Eye", (0.2, -0.36, 2.8), (0.12, 0.08, 0.12), black
+)
+
+# Robot arms
+left_arm = create_cube(
+    "Left_Arm", (-0.8, 0, 1.9), (0.3, 0.3, 0.9), white
+)
+
+right_arm = create_cube(
+    "Right_Arm", (0.8, 0, 1.9), (0.3, 0.3, 0.9), white
+)
+
+# Robot legs
+leg1 = create_cube(
+    "Left_Leg", (-0.3, 0, 0.8), (0.3, 0.4, 0.7), blue
+)
+
+leg2 = create_cube(
+    "Right_Leg", (0.3, 0, 0.8), (0.3, 0.4, 0.7), blue
+)
+
+# Create armature
+bpy.ops.object.armature_add(location=(0, 0, 0))
+rig = bpy.context.object
+rig.name = "Robot_Rig"
+
+# Create bones
+bpy.ops.object.mode_set(mode='EDIT')
+
+bones = rig.data.edit_bones
+root = bones[0]
+root.name = "Root"
+
+# Head bone
+head_bone = bones.new("Head_Control")
+head_bone.head = (0, 0, 2.2)
+head_bone.tail = (0, 0, 3.1)
+head_bone.parent = root
+
+# Right arm bone
+arm_bone = bones.new("Right_Arm_Control")
+arm_bone.head = (0.65, 0, 2.2)
+arm_bone.tail = (1.0, 0, 2.2)
+arm_bone.parent = root
+
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# Parent objects to bones
+def bone_parent(obj, bone_name):
+    world_matrix = obj.matrix_world.copy()
+    obj.parent = rig
+    obj.parent_type = 'BONE'
+    obj.parent_bone = bone_name
+    obj.matrix_world = world_matrix
+
+bone_parent(body, "Root")
+bone_parent(head, "Head_Control")
+bone_parent(eye1, "Head_Control")
+bone_parent(eye2, "Head_Control")
+bone_parent(left_arm, "Root")
+bone_parent(right_arm, "Right_Arm_Control")
+bone_parent(leg1, "Root")
+bone_parent(leg2, "Root")
+
+# Animation
+scene = bpy.context.scene
+scene.frame_start = 1
+scene.frame_end = 120
+scene.render.fps = 24
+
+pose_bone = rig.pose.bones["Right_Arm_Control"]
+pose_bone.rotation_mode = 'XYZ'
+
+# Initial position
+scene.frame_set(1)
+pose_bone.rotation_euler[1] = 0
+pose_bone.keyframe_insert(
+    data_path="rotation_euler", frame=1
+)
+
+# Raise arm
+scene.frame_set(30)
+pose_bone.rotation_euler[1] = math.radians(-60)
+pose_bone.keyframe_insert(
+    data_path="rotation_euler", frame=30
+)
+
+# Wave movement
+scene.frame_set(60)
+pose_bone.rotation_euler[1] = math.radians(-90)
+pose_bone.keyframe_insert(
+    data_path="rotation_euler", frame=60
+)
+
+scene.frame_set(90)
+pose_bone.rotation_euler[1] = math.radians(-60)
+pose_bone.keyframe_insert(
+    data_path="rotation_euler", frame=90
+)
+
+# Return to normal
+scene.frame_set(120)
+pose_bone.rotation_euler[1] = 0
+pose_bone.keyframe_insert(
+    data_path="rotation_euler", frame=120
+)
+
+# Smooth animation easing
+if rig.animation_data and rig.animation_data.action:
+    for fc in rig.animation_data.action.fcurves:
+        for key in fc.keyframe_points:
+            key.interpolation = 'BEZIER'
+
+# Ground
+bpy.ops.mesh.primitive_plane_add(
+    size=200, location=(0, 0, 0)
+)
+
+# Camera
+bpy.ops.object.camera_add(location=(4, -8, 4))
+camera = bpy.context.object
+
+direction = -camera.location
+camera.rotation_euler = direction.to_track_quat(
+    '-Z', 'Y'
+).to_euler()
+
+scene.camera = camera
+
+# Lighting
+def add_light(name, location, power):
+    bpy.ops.object.light_add(type='AREA', location=location)
+    light = bpy.context.object
+    light.name = name
+    light.data.energy = power
+    light.data.size = 4
+
+    direction = -light.location
+    light.rotation_euler = direction.to_track_quat(
+        '-Z', 'Y'
+    ).to_euler()
+
+add_light("Key_Light", (4, -4, 6), 1000)
+add_light("Fill_Light", (-4, -2, 3), 500)
+add_light("Back_Light", (0, 4, 5), 1200)
+
+# Render settings
+scene.render.engine = 'BLENDER_EEVEE_NEXT'
+scene.render.resolution_x = 1080
+scene.render.resolution_y = 1080
+scene.render.resolution_percentage = 100
+
+# Video output
+scene.render.image_settings.file_format = 'FFMPEG'
+scene.render.ffmpeg.format = 'MPEG4'
+scene.render.filepath = "//Robot_Animation.mp4"
+
+# Save Blender project
+bpy.ops.wm.save_as_mainfile(
+    filepath="//Robot_Rig_Project.blend"
+)
+
+print("Robot Rigging and Animation Completed!")
+```
